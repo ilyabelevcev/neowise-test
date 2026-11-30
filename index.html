@@ -20,16 +20,83 @@
   </form>
   <pre id="result" aria-live="polite"></pre>
   <script type="module">
-    const form = document.querySelector("form");
-    const result = document.querySelector("#result");
-    form.addEventListener("submit", async (event) => {
+    /* ───────── Constants (Константы) ───────── */
+
+    /** Адрес API и статусы ответа (совпадают с server.mjs). */
+    const API_URL = "/api/triage";
+    const STATUS = { READY: "ready", INVALID_INPUT: "invalid_input" };
+
+    /** Параметры запроса. */
+    const METHOD_POST = "POST";
+    const JSON_HEADERS = { "Content-Type": "application/json" };
+
+    /** Селекторы элементов страницы. */
+    const SELECTOR = { FORM: "form", MESSAGE: "#message", RESULT: "#result" };
+
+    /** Тексты для менеджера. */
+    const TOPIC_LABELS = { delivery: "Доставка", pricing: "Цена", other: "Другое" };
+    const MESSAGES = {
+      manualReview: "AI не смог разобрать заявку. Разберите её вручную.",
+      invalidInput: "Введите текст заявки.",
+      network: "Не удалось связаться с сервером. Попробуйте ещё раз.",
+    };
+
+    const form = document.querySelector(SELECTOR.FORM);
+    const message = document.querySelector(SELECTOR.MESSAGE);
+    const result = document.querySelector(SELECTOR.RESULT);
+
+    /* ───────── Display (Показ результата) ───────── */
+
+    /**
+     * Показывает результат. Вывод через textContent: текст не воспринимается как HTML.
+     * Перезаписывает блок целиком, поэтому прошлый результат всегда очищается.
+     * @param {string} text
+     */
+    function render(text) {
+      result.textContent = text;
+    }
+
+    /**
+     * Показывает тему и черновик успешного разбора.
+     * @param {{topic: string, draft: string}} data
+     */
+    function renderReady({ topic, draft }) {
+      render(`Тема: ${TOPIC_LABELS[topic] ?? topic}\n\nЧерновик ответа:\n${draft}`);
+    }
+
+    /* ───────── Request (Запрос) ───────── */
+
+    /**
+     * Отправляет текст заявки в API и показывает результат или понятное сообщение.
+     * @param {string} text
+     */
+    async function triage(text) {
+      try {
+        const reply = await fetch(API_URL, {
+          method: METHOD_POST,
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ text }),
+        });
+
+        const data = await reply.json();
+
+        if (data.status === STATUS.READY) {
+          return renderReady(data);
+        }
+
+        if (data.status === STATUS.INVALID_INPUT) {
+          return render(MESSAGES.invalidInput);
+        }
+
+        render(MESSAGES.manualReview);
+      } catch {
+        render(MESSAGES.network);
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const reply = await fetch("/api/triage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: document.querySelector("#message").value }),
-      });
-      result.textContent = JSON.stringify(await reply.json(), null, 2);
+      triage(message.value);
     });
   </script>
 </body>
